@@ -44,3 +44,23 @@ vercel.json            konfigurasi build Flutter di Vercel
 5. **Daftarkan URL Vercel di Supabase**: Authentication > URL Configuration
    - Site URL: `https://NAMA-PROJECT.vercel.app`
    - Redirect URLs: tambahkan `https://NAMA-PROJECT.vercel.app/**`
+
+## Menjalankan lokal (landing + aplikasi)
+
+Halaman utama `/` adalah landing (`landing/index.html`), sedangkan aplikasi Flutter ada di `/app/`.
+Setelah build, susun folder `dist` seperti di Vercel lalu sajikan:
+
+```
+flutter build web --release --base-href /app/
+rm -rf dist && mkdir -p dist/app
+cp -R build/web/. dist/app/
+cp landing/index.html dist/index.html
+cp landing/sw.js dist/sw.js
+npx serve dist
+```
+
+Di Git Bash (Windows), awali perintah build dengan `MSYS_NO_PATHCONV=1` agar `/app/`
+tidak diubah menjadi path Windows.
+
+Buka `http://localhost:3000/` untuk landing, lalu `http://localhost:3000/app/` untuk aplikasi.
+Agar login Google berhasil di lokal, tambahkan `http://localhost:3000/**` ke Redirect URLs Supabase.

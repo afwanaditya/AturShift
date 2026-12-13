@@ -4,9 +4,10 @@
 //   dan pakai cache hanya bila jaringan gagal (offline).
 // - Permintaan ke domain lain (Supabase, Google Fonts, jsDelivr) tidak disentuh.
 
-const CACHE = 'aturshift-v2';
+const CACHE = 'aturshift-v3';
+// Path relatif terhadap lokasi sw.js (/app/), bukan root domain.
 const CORE = [
-  '/',
+  './',
   'index.html',
   'manifest.json',
   'favicon.png',
@@ -42,7 +43,8 @@ self.addEventListener('fetch', (event) => {
       .then((res) => {
         if (res && res.ok) {
           const copy = res.clone();
-          // Halaman disimpan sebagai index.html (rute SPA semuanya ke index.html).
+          // Halaman disimpan sebagai index.html di /app/ (relatif terhadap scope),
+          // karena semua rute SPA diarahkan ke /app/index.html.
           caches.open(CACHE).then((cache) => cache.put(isNavigation ? 'index.html' : req, copy));
         }
         return res;

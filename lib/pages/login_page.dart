@@ -21,10 +21,11 @@ class _LoginPageState extends State<LoginPage> {
     try {
       // Niat pengguna dibawa lewat URL redirect: ?mode=daftar untuk
       // pendaftaran perusahaan, alamat biasa untuk masuk.
-      final origin = Uri.base.origin;
+      // Aplikasi berada di /app/ (halaman utama "/" adalah landing).
+      final appUrl = '${Uri.base.origin}/app/';
       await Supabase.instance.client.auth.signInWithOAuth(
         OAuthProvider.google,
-        redirectTo: kIsWeb ? (daftar ? '$origin/?mode=daftar' : origin) : null,
+        redirectTo: kIsWeb ? (daftar ? '$appUrl?mode=daftar' : appUrl) : null,
       );
     } on AuthException catch (e) {
       _showError(e.message);

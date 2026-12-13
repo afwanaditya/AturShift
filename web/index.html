@@ -45,7 +45,8 @@
     // Service worker milik AturShift (Flutter tidak lagi membuatnya secara bawaan).
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {
-        navigator.serviceWorker.register('sw.js');
+        // Relatif terhadap <base href> (/app/), jadi scope-nya /app/.
+        navigator.serviceWorker.register('sw.js', { scope: './' });
       });
 
       // Saat service worker baru mengambil alih (setelah deploy), muat ulang
