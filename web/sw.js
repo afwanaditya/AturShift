@@ -1,9 +1,10 @@
 // Service worker AturShift.
-// - Halaman (navigasi): network-first, jatuh ke cache saat offline.
-// - Aset statis milik domain sendiri: stale-while-revalidate.
-// - Permintaan ke domain lain (Supabase, Google Fonts) tidak disentuh.
+// - Semua GET same-origin (navigasi, main.dart.js, flutter_bootstrap.js,
+//   face.js, aset): network-first. Ambil dari jaringan, simpan salinannya,
+//   dan pakai cache hanya bila jaringan gagal (offline).
+// - Permintaan ke domain lain (Supabase, Google Fonts, jsDelivr) tidak disentuh.
 
-const CACHE = 'aturshift-v1';
+const CACHE = 'aturshift-v2';
 const CORE = [
   '/',
   'index.html',
@@ -34,31 +35,22 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  if (req.mode === 'navigate') {
-    event.respondWith(
-      fetch(req)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((cache) => cache.put('index.html', copy));
-          return res;
-        })
-        .catch(() => caches.match('index.html'))
-    );
-    return;
-  }
+  const isNavigation = req.mode === 'navigate';
 
   event.respondWith(
-    caches.match(req).then((cached) => {
-      const network = fetch(req)
-        .then((res) => {
-          if (res && res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE).then((cache) => cache.put(req, copy));
-          }
-          return res;
-        })
-        .catch(() => cached);
-      return cached || network;
-    })
+    fetch(req)
+      .then((res) => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          // Halaman disimpan sebagai index.html (rute SPA semuanya ke index.html).
+          caches.open(CACHE).then((cache) => cache.put(isNavigation ? 'index.html' : req, copy));
+        }
+        return res;
+      })
+      .catch(() =>
+        caches.match(isNavigation ? 'index.html' : req).then(
+          (cached) => cached || Response.error()
+        )
+      )
   );
 });

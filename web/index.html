@@ -47,6 +47,17 @@
       window.addEventListener('load', function () {
         navigator.serviceWorker.register('sw.js');
       });
+
+      // Saat service worker baru mengambil alih (setelah deploy), muat ulang
+      // sekali agar versi terbaru langsung dipakai. Tidak dijalankan pada
+      // kunjungan pertama (belum ada controller) dan dijaga flag agar tidak loop.
+      var hadController = !!navigator.serviceWorker.controller;
+      var reloaded = false;
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        if (!hadController || reloaded) return;
+        reloaded = true;
+        window.location.reload();
+      });
     }
   </script>
 </body>
