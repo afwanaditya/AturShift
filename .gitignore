@@ -1,0 +1,23 @@
+# Flutter / Dart
+.dart_tool/
+.packages
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+build/
+
+# SDK Flutter yang di-clone saat build di Vercel
+/flutter/
+
+# Editor
+.idea/
+*.iml
+.vscode/
+
+# Vercel
+.vercel
+
+# OS
+.DS_Store
+Thumbs.db
