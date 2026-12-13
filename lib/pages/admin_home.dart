@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models.dart';
 import '../widgets/brand.dart';
-import '../widgets/common.dart';
+import 'admin/absensi_rekap_page.dart';
 import 'admin/dasbor_page.dart';
 import 'admin/data_pegawai_page.dart';
 import 'admin/jadwal_shift_page.dart';
@@ -50,19 +50,7 @@ class _AdminHomeState extends State<AdminHome> {
       case 3:
         return const PengajuanAdminPage();
       default:
-        final menu = _menus[_index];
-        return ListView(
-          padding: const EdgeInsets.all(24),
-          children: [
-            PageHeader(title: menu.label, subtitle: menu.description),
-            const SizedBox(height: 24),
-            ComingSoonCard(
-              icon: menu.icon,
-              title: menu.label,
-              description: '${menu.description} Dikerjakan pada Fase 5.',
-            ),
-          ],
-        );
+        return const AbsensiRekapPage();
     }
   }
 

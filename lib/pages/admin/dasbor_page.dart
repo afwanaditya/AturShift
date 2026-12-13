@@ -12,12 +12,16 @@ class _DasborData {
     required this.types,
     required this.todaySchedules,
     required this.pending,
+    required this.hadir,
   });
 
   final Map<String, Profile> pegawai;
   final Map<String, ShiftType> types;
   final List<Schedule> todaySchedules;
   final int pending;
+
+  /// Jumlah pegawai yang sudah absen masuk hari ini.
+  final int hadir;
 }
 
 /// Dasbor admin: ringkasan hari ini.
@@ -47,12 +51,14 @@ class _DasborPageState extends State<DasborPage> {
       Repo.shiftTypes(),
       Repo.schedules(t, t),
       Repo.pendingCount(),
+      Repo.attendances(t, t),
     ]);
     return _DasborData(
       pegawai: byId(res[0] as List<Profile>, (p) => p.id),
       types: byId(res[1] as List<ShiftType>, (t) => t.id),
       todaySchedules: res[2] as List<Schedule>,
       pending: res[3] as int,
+      hadir: (res[4] as List<Attendance>).where((a) => a.jamMasuk != null).length,
     );
   }
 
@@ -109,6 +115,7 @@ class _DasborPageState extends State<DasborPage> {
       _Stat(Icons.people_outline, '$aktif', 'Pegawai aktif', AppColors.primary),
       _Stat(Icons.hourglass_top_outlined, '${d.pending}', 'Pengajuan menunggu', AppColors.accent),
       _Stat(Icons.work_outline, '${bekerja.length}', 'Bekerja hari ini', const Color(0xFF0E7490)),
+      _Stat(Icons.how_to_reg_outlined, '${d.hadir}', 'Hadir hari ini', const Color(0xFF166534)),
       _Stat(Icons.beach_access_outlined, '${cuti.length}', 'Cuti hari ini', const Color(0xFFBE185D)),
     ];
 
@@ -117,7 +124,11 @@ class _DasborPageState extends State<DasborPage> {
       children: [
         LayoutBuilder(
           builder: (context, c) {
-            final cols = c.maxWidth >= 900 ? 4 : 2;
+            final cols = c.maxWidth >= 1100
+                ? 5
+                : c.maxWidth >= 700
+                    ? 3
+                    : 2;
             const gap = 12.0;
             final w = (c.maxWidth - gap * (cols - 1)) / cols;
             return Wrap(

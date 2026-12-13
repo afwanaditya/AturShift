@@ -126,3 +126,21 @@ String fmtTime(String hhmmss) {
   if (p.length < 2) return hhmmss;
   return '${p[0].padLeft(2, '0')}.${p[1].padLeft(2, '0')}';
 }
+
+/// 07.05 (jam lokal)
+String fmtJam(DateTime d) {
+  final l = d.toLocal();
+  return '${l.hour.toString().padLeft(2, '0')}.${l.minute.toString().padLeft(2, '0')}';
+}
+
+/// Desember 2026
+String fmtBulan(DateTime d) => '${bulanPanjang[d.month - 1]} ${d.year}';
+
+/// Tanggal 1 pada bulan yang memuat [d].
+DateTime startOfMonth(DateTime d) => DateTime(d.year, d.month, 1);
+
+/// Tanggal terakhir pada bulan yang memuat [d].
+DateTime endOfMonth(DateTime d) => DateTime(d.year, d.month + 1, 0);
+
+/// Geser bulan sebanyak [n] (hasil: tanggal 1).
+DateTime addMonths(DateTime d, int n) => DateTime(d.year, d.month + n, 1);

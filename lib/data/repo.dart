@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models.dart';
@@ -236,6 +238,171 @@ class Repo {
     await _db
         .from('shift_change_requests')
         .update({'rekan_setuju': setuju}).eq('id', id);
+  }
+
+  // ------------------------------------------------------------------
+  // Data wajah
+  // ------------------------------------------------------------------
+
+  static Future<FaceProfile?> faceProfile(String pegawaiId) async {
+    final row = await _db
+        .from('face_profiles')
+        .select()
+        .eq('pegawai_id', pegawaiId)
+        .maybeSingle();
+    return row == null ? null : FaceProfile.fromMap(row);
+  }
+
+  /// Id pegawai yang sudah mendaftarkan wajah (untuk admin).
+  static Future<Set<String>> faceRegisteredIds() async {
+    final rows = await _db.from('face_profiles').select('pegawai_id');
+    return {for (final r in rows) r['pegawai_id'] as String};
+  }
+
+  static Future<void> saveFaceProfile({
+    required String pegawaiId,
+    required List<double> descriptor,
+    String? fotoPath,
+  }) async {
+    await _db.from('face_profiles').upsert({
+      'pegawai_id': pegawaiId,
+      'descriptor': descriptor,
+      'foto_path': fotoPath,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    }, onConflict: 'pegawai_id');
+  }
+
+  static Future<void> deleteFaceProfile(String pegawaiId) async {
+    await _db.from('face_profiles').delete().eq('pegawai_id', pegawaiId);
+  }
+
+  // ------------------------------------------------------------------
+  // Foto absensi (bucket privat 'absensi')
+  // ------------------------------------------------------------------
+
+  static const _bucket = 'absensi';
+
+  /// Nama file unik di folder milik pengguna, mis.
+  /// `<uid>/2026-12-13-masuk-1765612345678.jpg`. Bucket tidak punya policy
+  /// update/delete, jadi file tidak pernah ditimpa.
+  static String photoPath(String jenis, {DateTime? tanggal}) {
+    final d = dbDate(tanggal ?? today());
+    final ts = DateTime.now().millisecondsSinceEpoch;
+    return '$uid/$d-$jenis-$ts.jpg';
+  }
+
+  /// Unggah foto JPEG, mengembalikan path-nya di bucket.
+  static Future<String> uploadPhoto(String path, Uint8List bytes) async {
+    await _db.storage.from(_bucket).uploadBinary(
+          path,
+          bytes,
+          fileOptions: const FileOptions(contentType: 'image/jpeg', upsert: false),
+        );
+    return path;
+  }
+
+  /// Signed URL (berlaku 1 jam) untuk melihat foto.
+  static Future<String> signedPhotoUrl(String path) {
+    return _db.storage.from(_bucket).createSignedUrl(path, 3600);
+  }
+
+  /// Signed URL untuk banyak foto sekaligus. Key: path, value: URL.
+  static Future<Map<String, String>> signedPhotoUrls(Iterable<String> paths) async {
+    final list = paths.toSet().toList();
+    if (list.isEmpty) return {};
+    // Satu per satu secara paralel; foto yang gagal (mis. terhapus) dilewati.
+    final urls = await Future.wait(list.map((p) async {
+      try {
+        return await signedPhotoUrl(p);
+      } catch (_) {
+        return null;
+      }
+    }));
+    return {
+      for (var i = 0; i < list.length; i++)
+        if (urls[i] != null) list[i]: urls[i]!,
+    };
+  }
+
+  // ------------------------------------------------------------------
+  // Absensi
+  // ------------------------------------------------------------------
+
+  /// Absensi pada rentang tanggal; milik [pegawaiId], atau semua (admin).
+  static Future<List<Attendance>> attendances(
+    DateTime from,
+    DateTime to, {
+    String? pegawaiId,
+  }) async {
+    PostgrestFilterBuilder<PostgrestList> build() {
+      var q = _db
+          .from('attendances')
+          .select()
+          .gte('tanggal', dbDate(from))
+          .lte('tanggal', dbDate(to));
+      if (pegawaiId != null) q = q.eq('pegawai_id', pegawaiId);
+      return q;
+    }
+
+    const pageSize = 1000;
+    final result = <Attendance>[];
+    for (var offset = 0;; offset += pageSize) {
+      final rows = await build()
+          .order('tanggal')
+          .order('pegawai_id')
+          .range(offset, offset + pageSize - 1);
+      result.addAll(rows.map(Attendance.fromMap));
+      if (rows.length < pageSize) break;
+    }
+    return result;
+  }
+
+  /// Absensi terakhir milik [pegawaiId] (berdasarkan jam masuk).
+  static Future<Attendance?> lastAttendance(String pegawaiId) async {
+    final row = await _db
+        .from('attendances')
+        .select()
+        .eq('pegawai_id', pegawaiId)
+        .not('jam_masuk', 'is', null)
+        .order('jam_masuk', ascending: false)
+        .limit(1)
+        .maybeSingle();
+    return row == null ? null : Attendance.fromMap(row);
+  }
+
+  static Future<void> clockIn({
+    required DateTime tanggal,
+    String? scheduleId,
+    required String fotoPath,
+    required double skor,
+  }) async {
+    try {
+      await _db.from('attendances').insert({
+        'pegawai_id': uid,
+        'tanggal': dbDate(tanggal),
+        'schedule_id': scheduleId,
+        'jam_masuk': DateTime.now().toUtc().toIso8601String(),
+        'foto_masuk_path': fotoPath,
+        'skor_wajah_masuk': skor,
+      });
+    } on PostgrestException catch (e) {
+      if (e.code == '23505') {
+        throw Exception('Kamu sudah absen masuk hari ini.');
+      }
+      rethrow;
+    }
+  }
+
+  static Future<void> clockOut({
+    required String attendanceId,
+    required String fotoPath,
+    required double skor,
+  }) async {
+    await _db.from('attendances').update({
+      'jam_keluar': DateTime.now().toUtc().toIso8601String(),
+      'foto_keluar_path': fotoPath,
+      'skor_wajah_keluar': skor,
+    }).eq('id', attendanceId);
   }
 
   // ------------------------------------------------------------------

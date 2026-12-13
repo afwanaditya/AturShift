@@ -666,3 +666,225 @@ class RangeField extends StatelessWidget {
 /// Map id → objek, untuk menggabungkan data di Flutter.
 Map<String, T> byId<T>(Iterable<T> items, String Function(T) id) =>
     {for (final it in items) id(it): it};
+
+/// Pemilih bulan: ◀ Desember 2026 ▶
+class MonthNavigator extends StatelessWidget {
+  const MonthNavigator({super.key, required this.month, required this.onChanged});
+
+  /// Tanggal 1 bulan yang dipilih.
+  final DateTime month;
+  final ValueChanged<DateTime> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final current = startOfMonth(today());
+    final isThisMonth = month.year == current.year && month.month == current.month;
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            tooltip: 'Bulan sebelumnya',
+            icon: const Icon(Icons.chevron_left),
+            onPressed: () => onChanged(addMonths(month, -1)),
+          ),
+          Flexible(
+            child: InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: isThisMonth ? null : () => onChanged(current),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      fmtBulan(month),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    Text(
+                      isThisMonth ? 'Bulan ini' : 'Ketuk untuk ke bulan ini',
+                      style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Bulan berikutnya',
+            icon: const Icon(Icons.chevron_right),
+            onPressed: () => onChanged(addMonths(month, 1)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Kotak angka ringkas (mis. "Hadir 20 hari").
+class StatTile extends StatelessWidget {
+  const StatTile({
+    super.key,
+    required this.label,
+    required this.value,
+    this.icon,
+    this.color = AppColors.primary,
+  });
+
+  final String label;
+  final String value;
+  final IconData? icon;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, color: color, size: 20),
+            const SizedBox(height: 8),
+          ],
+          Text(
+            value,
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(height: 1.1),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            style: const TextStyle(color: AppColors.muted, fontSize: 12.5),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Grid responsif untuk [StatTile].
+class StatGrid extends StatelessWidget {
+  const StatGrid({super.key, required this.children, this.minTileWidth = 150});
+
+  final List<Widget> children;
+  final double minTileWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, c) {
+        const gap = 10.0;
+        var cols = ((c.maxWidth + gap) / (minTileWidth + gap)).floor();
+        if (cols < 2) cols = 2;
+        final w = (c.maxWidth - gap * (cols - 1)) / cols;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [for (final ch in children) SizedBox(width: w, child: ch)],
+        );
+      },
+    );
+  }
+}
+
+/// Foto kecil dari URL (signed URL); ketuk untuk memperbesar.
+class PhotoThumb extends StatelessWidget {
+  const PhotoThumb({super.key, required this.url, this.size = 56, this.caption});
+
+  final String? url;
+  final double size;
+  final String? caption;
+
+  @override
+  Widget build(BuildContext context) {
+    final u = url;
+    final placeholder = Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: AppColors.background,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: const Icon(Icons.no_photography_outlined, size: 20, color: AppColors.muted),
+    );
+    if (u == null) return placeholder;
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: () => showDialog<void>(
+        context: context,
+        builder: (ctx) => Dialog(
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Flexible(
+                  child: InteractiveViewer(
+                    child: Image.network(
+                      u,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, __, ___) => const Padding(
+                        padding: EdgeInsets.all(32),
+                        child: Text('Foto gagal dimuat.', textAlign: TextAlign.center),
+                      ),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          caption ?? 'Foto',
+                          style: const TextStyle(color: AppColors.muted),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('Tutup'),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: Image.network(
+          u,
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => placeholder,
+          loadingBuilder: (context, child, progress) => progress == null
+              ? child
+              : SizedBox(
+                  width: size,
+                  height: size,
+                  child: const Center(
+                    child: SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+}

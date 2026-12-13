@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models.dart';
 import '../widgets/brand.dart';
-import '../widgets/common.dart';
+import 'pegawai/absensi_page.dart';
 import 'pegawai/beranda_page.dart';
 import 'pegawai/jadwal_page.dart';
 import 'pegawai/pengajuan_page.dart';
@@ -29,18 +29,7 @@ class _PegawaiHomeState extends State<PegawaiHome> {
       case 2:
         return PengajuanPage(profile: widget.profile);
       case 3:
-        return ListView(
-          padding: pagePadding(context),
-          children: const [
-            ComingSoonCard(
-              icon: Icons.face_retouching_natural_outlined,
-              title: 'Absensi',
-              description:
-                  'Clock in/out dengan pengenalan wajah dan rekap jam kerja saya. '
-                  'Dikerjakan pada Fase 5.',
-            ),
-          ],
-        );
+        return AbsensiPage(profile: widget.profile);
       default:
         return BerandaPage(profile: widget.profile, onNavigate: _go);
     }

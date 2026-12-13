@@ -301,3 +301,85 @@ DateTime? _parseTs(Object? value) {
   if (value is! String) return null;
   return DateTime.tryParse(value)?.toLocal();
 }
+
+/// Data wajah terdaftar milik pegawai.
+class FaceProfile {
+  const FaceProfile({
+    required this.pegawaiId,
+    required this.descriptor,
+    this.fotoPath,
+    this.updatedAt,
+  });
+
+  final String pegawaiId;
+
+  /// 128 angka pengenal wajah.
+  final List<double> descriptor;
+  final String? fotoPath;
+  final DateTime? updatedAt;
+
+  factory FaceProfile.fromMap(Map<String, dynamic> map) {
+    final raw = map['descriptor'];
+    return FaceProfile(
+      pegawaiId: map['pegawai_id'] as String,
+      descriptor: raw is List
+          ? [for (final v in raw) (v as num).toDouble()]
+          : const <double>[],
+      fotoPath: map['foto_path'] as String?,
+      updatedAt: _parseTs(map['updated_at']),
+    );
+  }
+}
+
+/// Satu catatan absensi (satu pegawai, satu tanggal).
+class Attendance {
+  const Attendance({
+    required this.id,
+    required this.pegawaiId,
+    required this.tanggal,
+    this.scheduleId,
+    this.jamMasuk,
+    this.jamKeluar,
+    this.fotoMasukPath,
+    this.fotoKeluarPath,
+    this.skorMasuk,
+    this.skorKeluar,
+  });
+
+  final String id;
+  final String pegawaiId;
+  final DateTime tanggal;
+  final String? scheduleId;
+  final DateTime? jamMasuk;
+  final DateTime? jamKeluar;
+  final String? fotoMasukPath;
+  final String? fotoKeluarPath;
+
+  /// Jarak wajah saat absen (semakin kecil semakin cocok).
+  final double? skorMasuk;
+  final double? skorKeluar;
+
+  /// Durasi kerja aktual, atau null bila belum absen keluar.
+  Duration? get durasi {
+    final a = jamMasuk;
+    final b = jamKeluar;
+    if (a == null || b == null) return null;
+    final d = b.difference(a);
+    return d.isNegative ? Duration.zero : d;
+  }
+
+  factory Attendance.fromMap(Map<String, dynamic> map) {
+    return Attendance(
+      id: map['id'] as String,
+      pegawaiId: map['pegawai_id'] as String,
+      tanggal: parseDbDate(map['tanggal'] as String),
+      scheduleId: map['schedule_id'] as String?,
+      jamMasuk: _parseTs(map['jam_masuk']),
+      jamKeluar: _parseTs(map['jam_keluar']),
+      fotoMasukPath: map['foto_masuk_path'] as String?,
+      fotoKeluarPath: map['foto_keluar_path'] as String?,
+      skorMasuk: (map['skor_wajah_masuk'] as num?)?.toDouble(),
+      skorKeluar: (map['skor_wajah_keluar'] as num?)?.toDouble(),
+    );
+  }
+}
