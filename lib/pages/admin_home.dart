@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../models.dart';
-import '../theme.dart';
 import '../widgets/brand.dart';
+import '../widgets/common.dart';
+import 'admin/dasbor_page.dart';
+import 'admin/data_pegawai_page.dart';
+import 'admin/jadwal_shift_page.dart';
+import 'admin/pengajuan_admin_page.dart';
 
 class _Menu {
   const _Menu(this.icon, this.label, this.description);
@@ -33,24 +37,33 @@ class _AdminHomeState extends State<AdminHome> {
   int _index = 0;
 
   Widget _content() {
-    final menu = _menus[_index];
-    return ListView(
-      padding: const EdgeInsets.all(24),
-      children: [
-        Text(menu.label, style: Theme.of(context).textTheme.headlineSmall),
-        const SizedBox(height: 4),
-        Text(
-          'Masuk sebagai admin: ${widget.profile.displayName}',
-          style: const TextStyle(color: AppColors.muted),
-        ),
-        const SizedBox(height: 24),
-        ComingSoonCard(
-          icon: menu.icon,
-          title: menu.label,
-          description: '${menu.description} (dikerjakan pada fase berikutnya)',
-        ),
-      ],
-    );
+    switch (_index) {
+      case 0:
+        return DasborPage(
+          profile: widget.profile,
+          onNavigate: (i) => setState(() => _index = i),
+        );
+      case 1:
+        return DataPegawaiPage(profile: widget.profile);
+      case 2:
+        return const JadwalShiftPage();
+      case 3:
+        return const PengajuanAdminPage();
+      default:
+        final menu = _menus[_index];
+        return ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
+            PageHeader(title: menu.label, subtitle: menu.description),
+            const SizedBox(height: 24),
+            ComingSoonCard(
+              icon: menu.icon,
+              title: menu.label,
+              description: '${menu.description} Dikerjakan pada Fase 5.',
+            ),
+          ],
+        );
+    }
   }
 
   @override
