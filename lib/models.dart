@@ -12,6 +12,7 @@ class Profile {
     this.outletId,
     this.noHp,
     this.aktif = true,
+    this.companyId,
   });
 
   final String id;
@@ -23,6 +24,9 @@ class Profile {
   final String? outletId;
   final String? noHp;
   final bool aktif;
+
+  /// Perusahaan tempat pengguna terdaftar (null = belum terikat perusahaan).
+  final String? companyId;
 
   bool get isAdmin => role == 'admin';
 
@@ -54,6 +58,7 @@ class Profile {
       outletId: map['outlet_id'] as String?,
       noHp: map['no_hp'] as String?,
       aktif: (map['aktif'] as bool?) ?? true,
+      companyId: map['company_id'] as String?,
     );
   }
 }
@@ -382,4 +387,163 @@ class Attendance {
       skorKeluar: (map['skor_wajah_keluar'] as num?)?.toDouble(),
     );
   }
+}
+
+// ---------------------------------------------------------------------
+// Multi-perusahaan
+// ---------------------------------------------------------------------
+
+/// Informasi paket langganan (tampilan saja; batas sebenarnya dari database).
+class PaketInfo {
+  const PaketInfo({
+    required this.kode,
+    required this.nama,
+    required this.maksPegawai,
+    required this.trial,
+    required this.keterangan,
+  });
+
+  final String kode;
+  final String nama;
+  final int maksPegawai;
+
+  /// Paket berbayar dimulai dengan uji coba 14 hari.
+  final bool trial;
+  final String keterangan;
+}
+
+const daftarPaket = <PaketInfo>[
+  PaketInfo(
+    kode: 'gratis',
+    nama: 'Gratis',
+    maksPegawai: 10,
+    trial: false,
+    keterangan: 'Untuk usaha kecil yang baru mulai.',
+  ),
+  PaketInfo(
+    kode: 'pro',
+    nama: 'Pro',
+    maksPegawai: 50,
+    trial: true,
+    keterangan: 'Untuk usaha dengan beberapa outlet.',
+  ),
+  PaketInfo(
+    kode: 'bisnis',
+    nama: 'Bisnis',
+    maksPegawai: 200,
+    trial: true,
+    keterangan: 'Untuk perusahaan dengan banyak pegawai.',
+  ),
+];
+
+PaketInfo paketInfo(String kode) =>
+    daftarPaket.firstWhere((p) => p.kode == kode, orElse: () => daftarPaket.first);
+
+/// Perusahaan pelanggan AturShift.
+class Company {
+  const Company({
+    required this.id,
+    required this.nama,
+    required this.paket,
+    required this.statusLangganan,
+    required this.maksPegawai,
+    this.berlanggananSampai,
+    this.createdAt,
+  });
+
+  final String id;
+  final String nama;
+
+  /// 'gratis' | 'pro' | 'bisnis'
+  final String paket;
+
+  /// 'trial' | 'aktif' | 'berakhir'
+  final String statusLangganan;
+  final int maksPegawai;
+  final DateTime? berlanggananSampai;
+  final DateTime? createdAt;
+
+  String get paketLabel => paketInfo(paket).nama;
+
+  String get statusLabel {
+    switch (statusLangganan) {
+      case 'trial':
+        return 'Uji coba';
+      case 'berakhir':
+        return 'Berakhir';
+      default:
+        return 'Aktif';
+    }
+  }
+
+  factory Company.fromMap(Map<String, dynamic> map) {
+    final paket = (map['paket'] as String?) ?? 'gratis';
+    final sampai = map['berlangganan_sampai'] as String?;
+    return Company(
+      id: map['id'] as String,
+      nama: (map['nama'] as String?) ?? 'Perusahaan',
+      paket: paket,
+      statusLangganan: (map['status_langganan'] as String?) ?? 'aktif',
+      maksPegawai: (map['maks_pegawai'] as num?)?.toInt() ?? paketInfo(paket).maksPegawai,
+      berlanggananSampai: sampai == null ? null : parseDbDate(sampai),
+      createdAt: _parseTs(map['created_at']),
+    );
+  }
+}
+
+/// Undangan pegawai yang menunggu login Google pertama.
+class EmployeeInvite {
+  const EmployeeInvite({
+    required this.id,
+    required this.companyId,
+    required this.email,
+    required this.role,
+    this.nama,
+    this.jabatan,
+    this.outletId,
+    this.createdAt,
+  });
+
+  final String id;
+  final String companyId;
+  final String email;
+
+  /// 'admin' | 'pegawai'
+  final String role;
+  final String? nama;
+  final String? jabatan;
+  final String? outletId;
+  final DateTime? createdAt;
+
+  bool get isAdmin => role == 'admin';
+
+  String get displayName {
+    final n = nama;
+    return (n == null || n.trim().isEmpty) ? email : n;
+  }
+
+  factory EmployeeInvite.fromMap(Map<String, dynamic> map) {
+    return EmployeeInvite(
+      id: map['id'] as String,
+      companyId: map['company_id'] as String,
+      email: (map['email'] as String?) ?? '',
+      role: (map['role'] as String?) ?? 'pegawai',
+      nama: map['nama'] as String?,
+      jabatan: map['jabatan'] as String?,
+      outletId: map['outlet_id'] as String?,
+      createdAt: _parseTs(map['created_at']),
+    );
+  }
+}
+
+/// Hasil RPC resolve_account().
+class AccountStatus {
+  const AccountStatus({required this.status, this.email});
+
+  /// 'ready' | 'joined' | 'unregistered'
+  final String status;
+  final String? email;
+
+  bool get isUnregistered => status == 'unregistered';
+  bool get isJoined => status == 'joined';
 }

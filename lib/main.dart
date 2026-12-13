@@ -8,6 +8,9 @@ import 'theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // Baca niat login (?mode=daftar) sebelum URL redirect diolah Supabase.
+  LaunchIntent.capture();
+
   await Supabase.initialize(
     url: AppConfig.supabaseUrl,
     anonKey: AppConfig.supabaseAnonKey,

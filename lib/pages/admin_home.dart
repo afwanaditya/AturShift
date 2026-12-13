@@ -6,6 +6,7 @@ import 'admin/absensi_rekap_page.dart';
 import 'admin/dasbor_page.dart';
 import 'admin/data_pegawai_page.dart';
 import 'admin/jadwal_shift_page.dart';
+import 'admin/langganan_page.dart';
 import 'admin/pengajuan_admin_page.dart';
 
 class _Menu {
@@ -21,13 +22,15 @@ const _menus = <_Menu>[
   _Menu(Icons.calendar_month_outlined, 'Jadwal Shift', 'Susun jadwal, pola berulang, dan edit massal.'),
   _Menu(Icons.fact_check_outlined, 'Pengajuan', 'Setujui atau tolak cuti, ubah shift, dan tukar shift.'),
   _Menu(Icons.face_retouching_natural_outlined, 'Absensi & Rekap', 'Absensi wajah dan rekap jam kerja pegawai.'),
+  _Menu(Icons.workspace_premium_outlined, 'Langganan', 'Paket, status langganan, dan kuota pegawai.'),
 ];
 
 /// Tampilan utama admin/HRD (web).
 class AdminHome extends StatefulWidget {
-  const AdminHome({super.key, required this.profile});
+  const AdminHome({super.key, required this.profile, this.company});
 
   final Profile profile;
+  final Company? company;
 
   @override
   State<AdminHome> createState() => _AdminHomeState();
@@ -44,13 +47,15 @@ class _AdminHomeState extends State<AdminHome> {
           onNavigate: (i) => setState(() => _index = i),
         );
       case 1:
-        return DataPegawaiPage(profile: widget.profile);
+        return DataPegawaiPage(profile: widget.profile, company: widget.company);
       case 2:
         return const JadwalShiftPage();
       case 3:
         return const PengajuanAdminPage();
-      default:
+      case 4:
         return const AbsensiRekapPage();
+      default:
+        return LanggananPage(company: widget.company);
     }
   }
 
@@ -60,7 +65,7 @@ class _AdminHomeState extends State<AdminHome> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const BrandTitle(),
+        title: CompanyAppTitle(companyName: widget.company?.nama),
         actions: const [LogoutButton(), SizedBox(width: 8)],
       ),
       drawer: wide

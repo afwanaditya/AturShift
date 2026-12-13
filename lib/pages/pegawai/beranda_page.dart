@@ -26,9 +26,15 @@ class _BerandaData {
 
 /// Beranda pegawai: shift hari ini, saldo cuti, dan 7 hari ke depan.
 class BerandaPage extends StatefulWidget {
-  const BerandaPage({super.key, required this.profile, required this.onNavigate});
+  const BerandaPage({
+    super.key,
+    required this.profile,
+    required this.onNavigate,
+    this.company,
+  });
 
   final Profile profile;
+  final Company? company;
   final ValueChanged<int> onNavigate;
 
   @override
@@ -85,6 +91,26 @@ class _BerandaPageState extends State<BerandaPage> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: pagePadding(context),
         children: [
+          if (widget.company != null) ...[
+            Row(
+              children: [
+                const Icon(Icons.business_outlined, size: 16, color: AppColors.primary),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    widget.company!.nama,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.primary,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+          ],
           Text(
             fmtTanggalLengkap(today()),
             style: const TextStyle(color: AppColors.muted),

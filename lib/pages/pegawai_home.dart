@@ -9,9 +9,10 @@ import 'pegawai/pengajuan_page.dart';
 
 /// Tampilan utama pegawai (mobile).
 class PegawaiHome extends StatefulWidget {
-  const PegawaiHome({super.key, required this.profile});
+  const PegawaiHome({super.key, required this.profile, this.company});
 
   final Profile profile;
+  final Company? company;
 
   @override
   State<PegawaiHome> createState() => _PegawaiHomeState();
@@ -31,7 +32,11 @@ class _PegawaiHomeState extends State<PegawaiHome> {
       case 3:
         return AbsensiPage(profile: widget.profile);
       default:
-        return BerandaPage(profile: widget.profile, onNavigate: _go);
+        return BerandaPage(
+          profile: widget.profile,
+          company: widget.company,
+          onNavigate: _go,
+        );
     }
   }
 

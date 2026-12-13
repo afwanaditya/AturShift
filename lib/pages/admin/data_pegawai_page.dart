@@ -3,13 +3,24 @@ import 'package:flutter/material.dart';
 import '../../data/repo.dart';
 import '../../models.dart';
 import '../../theme.dart';
+import '../../utils/dates.dart';
 import '../../widgets/common.dart';
 
 class _PegawaiData {
-  const _PegawaiData({required this.profiles, required this.outlets});
+  const _PegawaiData({
+    required this.profiles,
+    required this.outlets,
+    required this.invites,
+    required this.company,
+  });
 
   final List<Profile> profiles;
   final List<Outlet> outlets;
+  final List<EmployeeInvite> invites;
+  final Company? company;
+
+  /// Anggota terdaftar + undangan yang menunggu login pertama.
+  int get kuotaTerpakai => profiles.length + invites.length;
 
   String? outletName(String? id) {
     for (final o in outlets) {
@@ -19,11 +30,14 @@ class _PegawaiData {
   }
 }
 
-/// Data pegawai: daftar profil, edit, dan tambah outlet.
+enum _EditResult { saved, removed }
+
+/// Data pegawai: daftar profil, undangan, edit, dan tambah outlet.
 class DataPegawaiPage extends StatefulWidget {
-  const DataPegawaiPage({super.key, required this.profile});
+  const DataPegawaiPage({super.key, required this.profile, this.company});
 
   final Profile profile;
+  final Company? company;
 
   @override
   State<DataPegawaiPage> createState() => _DataPegawaiPageState();
@@ -32,6 +46,9 @@ class DataPegawaiPage extends StatefulWidget {
 class _DataPegawaiPageState extends State<DataPegawaiPage> {
   late Future<_PegawaiData> _future;
   String _query = '';
+  final Set<String> _busyInvites = {};
+
+  String? get _companyId => widget.profile.companyId ?? widget.company?.id;
 
   @override
   void initState() {
@@ -40,10 +57,17 @@ class _DataPegawaiPageState extends State<DataPegawaiPage> {
   }
 
   Future<_PegawaiData> _load() async {
-    final res = await Future.wait<Object>([Repo.profiles(), Repo.outlets()]);
+    final res = await Future.wait<Object?>([
+      Repo.profiles(),
+      Repo.outlets(),
+      Repo.invites(),
+      Repo.getMyCompany(),
+    ]);
     return _PegawaiData(
       profiles: res[0] as List<Profile>,
       outlets: res[1] as List<Outlet>,
+      invites: res[2] as List<EmployeeInvite>,
+      company: (res[3] as Company?) ?? widget.company,
     );
   }
 
@@ -52,10 +76,17 @@ class _DataPegawaiPageState extends State<DataPegawaiPage> {
     return _future.then((_) {}, onError: (_) {});
   }
 
+  bool _ensureCompany() {
+    if (_companyId != null) return true;
+    showSnack(context, 'Data perusahaan tidak ditemukan. Muat ulang halaman.', error: true);
+    return false;
+  }
+
   Future<void> _addOutlet() async {
+    if (!_ensureCompany()) return;
     final added = await showDialog<bool>(
       context: context,
-      builder: (_) => const _OutletDialog(),
+      builder: (_) => _OutletDialog(companyId: _companyId!),
     );
     if (added == true && mounted) {
       showSnack(context, 'Outlet ditambahkan.');
@@ -63,8 +94,46 @@ class _DataPegawaiPageState extends State<DataPegawaiPage> {
     }
   }
 
+  Future<void> _addPegawai(List<Outlet> outlets) async {
+    if (!_ensureCompany()) return;
+    final email = await showDialog<String>(
+      context: context,
+      builder: (_) => _InviteDialog(companyId: _companyId!, outlets: outlets),
+    );
+    if (email != null && mounted) {
+      showSnack(
+        context,
+        '$email ditambahkan. Pegawai cukup masuk dengan akun Google tersebut.',
+      );
+      _refresh();
+    }
+  }
+
+  Future<void> _cancelInvite(EmployeeInvite inv) async {
+    final ok = await confirmDialog(
+      context,
+      title: 'Batalkan undangan?',
+      message: '${inv.email} tidak akan bisa masuk ke perusahaan ini kecuali diundang lagi.',
+      confirmLabel: 'Batalkan undangan',
+      cancelLabel: 'Kembali',
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+    setState(() => _busyInvites.add(inv.id));
+    try {
+      await Repo.deleteInvite(inv.id);
+      if (!mounted) return;
+      showSnack(context, 'Undangan untuk ${inv.email} dibatalkan.');
+      await _refresh();
+    } catch (e) {
+      if (mounted) showSnack(context, errorText(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busyInvites.remove(inv.id));
+    }
+  }
+
   Future<void> _edit(Profile p, List<Outlet> outlets) async {
-    final saved = await showDialog<bool>(
+    final result = await showDialog<_EditResult>(
       context: context,
       builder: (_) => _EditPegawaiDialog(
         profile: p,
@@ -72,10 +141,14 @@ class _DataPegawaiPageState extends State<DataPegawaiPage> {
         isSelf: p.id == widget.profile.id,
       ),
     );
-    if (saved == true && mounted) {
-      showSnack(context, 'Data ${p.displayName} disimpan.');
-      _refresh();
-    }
+    if (result == null || !mounted) return;
+    showSnack(
+      context,
+      result == _EditResult.removed
+          ? '${p.displayName} dikeluarkan dari perusahaan.'
+          : 'Data ${p.displayName} disimpan.',
+    );
+    _refresh();
   }
 
   @override
@@ -86,53 +159,6 @@ class _DataPegawaiPageState extends State<DataPegawaiPage> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(24),
         children: [
-          PageHeader(
-            title: 'Data Pegawai',
-            subtitle: 'Kelola nama, jabatan, outlet, peran, dan status pegawai.',
-            actions: [
-              OutlinedButton.icon(
-                onPressed: _addOutlet,
-                icon: const Icon(Icons.add_business_outlined),
-                label: const Text('Tambah outlet'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          const AppCard(
-            color: AppColors.soft,
-            borderColor: AppColors.soft,
-            child: Row(
-              children: [
-                Icon(Icons.info_outline, color: AppColors.primary),
-                SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    'Pegawai baru otomatis muncul di daftar ini setelah login dengan '
-                    'akun Google untuk pertama kali. Setelah itu, atur jabatan dan outletnya di sini.',
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            decoration: InputDecoration(
-              prefixIcon: const Icon(Icons.search),
-              hintText: 'Cari nama, email, atau jabatan',
-              filled: true,
-              fillColor: Colors.white,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: AppColors.border),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: AppColors.border),
-              ),
-            ),
-            onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
-          ),
-          const SizedBox(height: 16),
           FutureView<_PegawaiData>(
             future: _future,
             onRetry: _refresh,
@@ -156,9 +182,114 @@ class _DataPegawaiPageState extends State<DataPegawaiPage> {
         return a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase());
       });
 
+    final company = d.company;
+    final penuh = company != null && d.kuotaTerpakai >= company.maksPegawai;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        PageHeader(
+          title: 'Data Pegawai',
+          subtitle: 'Tambah pegawai, atur jabatan, outlet, peran, dan status.',
+          actions: [
+            OutlinedButton.icon(
+              onPressed: _addOutlet,
+              icon: const Icon(Icons.add_business_outlined),
+              label: const Text('Tambah outlet'),
+            ),
+            FilledButton.icon(
+              onPressed: () => _addPegawai(d.outlets),
+              icon: const Icon(Icons.person_add_alt_1_outlined),
+              label: const Text('Tambah pegawai'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        if (company != null) ...[
+          AppCard(
+            color: penuh ? const Color(0xFFFFF1EC) : Colors.white,
+            borderColor: penuh ? const Color(0xFFFED7CC) : AppColors.border,
+            child: Row(
+              children: [
+                Icon(
+                  Icons.groups_outlined,
+                  color: penuh ? AppColors.accent : AppColors.primary,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${d.kuotaTerpakai} dari ${company.maksPegawai} pegawai '
+                        '(paket ${company.paketLabel})',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      Text(
+                        penuh
+                            ? 'Kuota penuh. Upgrade paket di menu Langganan untuk menambah pegawai.'
+                            : 'Termasuk ${d.invites.length} undangan yang menunggu login pertama.',
+                        style: const TextStyle(color: AppColors.muted, fontSize: 13),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        const AppCard(
+          color: AppColors.soft,
+          borderColor: AppColors.soft,
+          child: Row(
+            children: [
+              Icon(Icons.info_outline, color: AppColors.primary),
+              SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Pegawai yang ditambahkan muncul di daftar pegawai setelah login dengan '
+                  'akun Google (email yang didaftarkan) untuk pertama kali.',
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        if (d.invites.isNotEmpty) ...[
+          SectionTitle('Menunggu login pertama (${d.invites.length})'),
+          AppCard(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Column(
+              children: [
+                for (var i = 0; i < d.invites.length; i++) ...[
+                  if (i > 0) const Divider(height: 1),
+                  _inviteRow(d.invites[i], d),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+        ],
+        const SectionTitle('Anggota perusahaan'),
+        TextField(
+          decoration: InputDecoration(
+            prefixIcon: const Icon(Icons.search),
+            hintText: 'Cari nama, email, atau jabatan',
+            filled: true,
+            fillColor: Colors.white,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: AppColors.border),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: AppColors.border),
+            ),
+          ),
+          onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
+        ),
+        const SizedBox(height: 12),
         if (d.outlets.isNotEmpty) ...[
           Wrap(
             spacing: 8,
@@ -181,7 +312,7 @@ class _DataPegawaiPageState extends State<DataPegawaiPage> {
           const SizedBox(height: 12),
         ],
         Text(
-          '${list.length} dari ${d.profiles.length} pengguna',
+          '${list.length} dari ${d.profiles.length} anggota',
           style: const TextStyle(color: AppColors.muted, fontSize: 13),
         ),
         const SizedBox(height: 8),
@@ -189,9 +320,9 @@ class _DataPegawaiPageState extends State<DataPegawaiPage> {
           AppCard(
             child: EmptyState(
               icon: Icons.person_search_outlined,
-              title: d.profiles.isEmpty ? 'Belum ada pegawai' : 'Tidak ada yang cocok',
+              title: d.profiles.isEmpty ? 'Belum ada anggota' : 'Tidak ada yang cocok',
               message: d.profiles.isEmpty
-                  ? 'Minta pegawai login dengan Google agar profilnya terbuat.'
+                  ? 'Tambahkan pegawai dengan tombol Tambah pegawai.'
                   : 'Coba kata kunci lain.',
             ),
           )
@@ -208,6 +339,43 @@ class _DataPegawaiPageState extends State<DataPegawaiPage> {
             ),
           ),
       ],
+    );
+  }
+
+  Widget _inviteRow(EmployeeInvite inv, _PegawaiData d) {
+    final busy = _busyInvites.contains(inv.id);
+    final info = [
+      if (inv.jabatan != null && inv.jabatan!.isNotEmpty) inv.jabatan!,
+      d.outletName(inv.outletId) ?? 'Outlet belum diatur',
+      if (inv.createdAt != null) 'diundang ${fmtTanggalPendek(inv.createdAt!)}',
+    ].join(' · ');
+    return ListTile(
+      leading: const CircleAvatar(
+        backgroundColor: Color(0xFFFEF3C7),
+        child: Icon(Icons.hourglass_top_outlined, color: Color(0xFF92400E), size: 20),
+      ),
+      title: Wrap(
+        spacing: 6,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(inv.displayName, style: const TextStyle(fontWeight: FontWeight.w600)),
+          if (inv.isAdmin)
+            const Pill(
+              label: 'HRD/Admin',
+              background: AppColors.soft,
+              foreground: AppColors.primary,
+              dense: true,
+            ),
+        ],
+      ),
+      subtitle: Text(inv.nama == null || inv.nama!.trim().isEmpty ? info : '${inv.email}\n$info'),
+      isThreeLine: !(inv.nama == null || inv.nama!.trim().isEmpty),
+      trailing: TextButton(
+        style: TextButton.styleFrom(foregroundColor: const Color(0xFFB91C1C)),
+        onPressed: busy ? null : () => _cancelInvite(inv),
+        child: Text(busy ? 'Membatalkan…' : 'Batalkan undangan'),
+      ),
     );
   }
 
@@ -230,7 +398,7 @@ class _DataPegawaiPageState extends State<DataPegawaiPage> {
             Text(p.displayName, style: const TextStyle(fontWeight: FontWeight.w600)),
             if (p.isAdmin)
               const Pill(
-                label: 'Admin',
+                label: 'HRD/Admin',
                 background: AppColors.soft,
                 foreground: AppColors.primary,
                 dense: true,
@@ -258,6 +426,201 @@ class _DataPegawaiPageState extends State<DataPegawaiPage> {
     );
   }
 }
+
+// ---------------------------------------------------------------------
+// Dialog tambah pegawai (undangan)
+// ---------------------------------------------------------------------
+
+final _emailPattern = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
+
+class _InviteDialog extends StatefulWidget {
+  const _InviteDialog({required this.companyId, required this.outlets});
+
+  final String companyId;
+  final List<Outlet> outlets;
+
+  @override
+  State<_InviteDialog> createState() => _InviteDialogState();
+}
+
+class _InviteDialogState extends State<_InviteDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _email = TextEditingController();
+  final _nama = TextEditingController();
+  final _jabatan = TextEditingController();
+  String? _outletId;
+  String _role = 'pegawai';
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.outlets.length == 1) _outletId = widget.outlets.first.id;
+  }
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _nama.dispose();
+    _jabatan.dispose();
+    super.dispose();
+  }
+
+  String? _clean(TextEditingController c) {
+    final v = c.text.trim();
+    return v.isEmpty ? null : v;
+  }
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final email = _email.text.trim().toLowerCase();
+      await Repo.createInvite(
+        companyId: widget.companyId,
+        email: email,
+        nama: _clean(_nama),
+        jabatan: _clean(_jabatan),
+        outletId: _outletId,
+        role: _role,
+      );
+      if (mounted) Navigator.pop(context, email);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = errorText(e);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Tambah pegawai'),
+      content: SizedBox(
+        width: 460,
+        child: Form(
+          key: _formKey,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Masukkan email Google pegawai. Ia bisa langsung masuk ke perusahaan '
+                  'ini saat login pertama kali dengan email tersebut.',
+                  style: TextStyle(color: AppColors.muted),
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _email,
+                  enabled: !_saving,
+                  autofocus: true,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: const InputDecoration(
+                    labelText: 'Email Google *',
+                    hintText: 'nama@gmail.com',
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (v) {
+                    final t = (v ?? '').trim();
+                    if (t.isEmpty) return 'Email wajib diisi';
+                    if (!_emailPattern.hasMatch(t)) return 'Format email tidak valid';
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _nama,
+                  enabled: !_saving,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(
+                    labelText: 'Nama',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _jabatan,
+                  enabled: !_saving,
+                  decoration: const InputDecoration(
+                    labelText: 'Jabatan',
+                    hintText: 'Contoh: Kasir, Barista',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String?>(
+                  initialValue: _outletId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Outlet',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: [
+                    const DropdownMenuItem<String?>(value: null, child: Text('Belum diatur')),
+                    for (final o in widget.outlets)
+                      DropdownMenuItem<String?>(value: o.id, child: Text(o.nama)),
+                  ],
+                  onChanged: _saving ? null : (v) => setState(() => _outletId = v),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: _role,
+                  decoration: const InputDecoration(
+                    labelText: 'Peran',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 'pegawai', child: Text('Pegawai')),
+                    DropdownMenuItem(value: 'admin', child: Text('HRD / Admin')),
+                  ],
+                  onChanged: _saving ? null : (v) => setState(() => _role = v ?? 'pegawai'),
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEE2E2),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(_error!, style: const TextStyle(color: Color(0xFF991B1B))),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.pop(context),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          onPressed: _saving ? null : _save,
+          child: _saving
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                )
+              : const Text('Tambahkan'),
+        ),
+      ],
+    );
+  }
+}
+
+// ---------------------------------------------------------------------
+// Dialog edit pegawai
+// ---------------------------------------------------------------------
 
 class _EditPegawaiDialog extends StatefulWidget {
   const _EditPegawaiDialog({
@@ -303,7 +666,28 @@ class _EditPegawaiDialogState extends State<_EditPegawaiDialog> {
         'role': _role,
         'aktif': _aktif,
       });
-      if (mounted) Navigator.pop(context, true);
+      if (mounted) Navigator.pop(context, _EditResult.saved);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      showSnack(context, errorText(e), error: true);
+    }
+  }
+
+  Future<void> _remove() async {
+    final ok = await confirmDialog(
+      context,
+      title: 'Keluarkan ${widget.profile.displayName}?',
+      message: 'Ia tidak bisa lagi mengakses data perusahaan ini dan tidak dihitung dalam '
+          'kuota pegawai. Riwayat jadwal dan absensinya tidak ikut terhapus.',
+      confirmLabel: 'Keluarkan',
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+    setState(() => _saving = true);
+    try {
+      await Repo.removeFromCompany(widget.profile.id);
+      if (mounted) Navigator.pop(context, _EditResult.removed);
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
@@ -374,7 +758,7 @@ class _EditPegawaiDialogState extends State<_EditPegawaiDialog> {
                   ),
                   items: const [
                     DropdownMenuItem(value: 'pegawai', child: Text('Pegawai')),
-                    DropdownMenuItem(value: 'admin', child: Text('Admin')),
+                    DropdownMenuItem(value: 'admin', child: Text('HRD / Admin')),
                   ],
                   onChanged: widget.isSelf
                       ? null
@@ -387,11 +771,23 @@ class _EditPegawaiDialogState extends State<_EditPegawaiDialog> {
                   subtitle: Text(
                     widget.isSelf
                         ? 'Akunmu sendiri selalu aktif.'
-                        : 'Pegawai nonaktif tidak tampil di jadwal dan daftar rekan.',
+                        : 'Pegawai nonaktif tidak bisa masuk dan tidak tampil di jadwal.',
                   ),
                   value: _aktif,
                   onChanged: widget.isSelf ? null : (v) => setState(() => _aktif = v),
                 ),
+                if (!widget.isSelf) ...[
+                  const Divider(height: 24),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      style: TextButton.styleFrom(foregroundColor: const Color(0xFFB91C1C)),
+                      onPressed: _saving ? null : _remove,
+                      icon: const Icon(Icons.person_remove_outlined),
+                      label: const Text('Keluarkan dari perusahaan'),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -399,7 +795,7 @@ class _EditPegawaiDialogState extends State<_EditPegawaiDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: _saving ? null : () => Navigator.pop(context, false),
+          onPressed: _saving ? null : () => Navigator.pop(context),
           child: const Text('Batal'),
         ),
         FilledButton(
@@ -417,8 +813,14 @@ class _EditPegawaiDialogState extends State<_EditPegawaiDialog> {
   }
 }
 
+// ---------------------------------------------------------------------
+// Dialog tambah outlet
+// ---------------------------------------------------------------------
+
 class _OutletDialog extends StatefulWidget {
-  const _OutletDialog();
+  const _OutletDialog({required this.companyId});
+
+  final String companyId;
 
   @override
   State<_OutletDialog> createState() => _OutletDialogState();
@@ -441,7 +843,11 @@ class _OutletDialogState extends State<_OutletDialog> {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
     try {
-      await Repo.addOutlet(nama: _nama.text.trim(), alamat: _alamat.text.trim());
+      await Repo.addOutlet(
+        companyId: widget.companyId,
+        nama: _nama.text.trim(),
+        alamat: _alamat.text.trim(),
+      );
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;

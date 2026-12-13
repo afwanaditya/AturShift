@@ -31,6 +31,41 @@ class BrandTitle extends StatelessWidget {
   }
 }
 
+/// BrandTitle + nama perusahaan untuk AppBar.
+class CompanyAppTitle extends StatelessWidget {
+  const CompanyAppTitle({super.key, required this.companyName});
+
+  final String? companyName;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = companyName;
+    if (name == null || name.isEmpty) return const BrandTitle();
+    return Row(
+      children: [
+        const BrandTitle(),
+        Container(
+          width: 1,
+          height: 24,
+          margin: const EdgeInsets.symmetric(horizontal: 12),
+          color: AppColors.border,
+        ),
+        Flexible(
+          child: Text(
+            name,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: AppColors.muted,
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// Tombol keluar dengan konfirmasi.
 class LogoutButton extends StatelessWidget {
   const LogoutButton({super.key});

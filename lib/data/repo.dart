@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -40,11 +41,107 @@ class Repo {
     await _db.from('profiles').update(values).eq('id', id);
   }
 
-  static Future<void> addOutlet({required String nama, String? alamat}) async {
+  static Future<Profile?> profile(String id) async {
+    final row = await _db.from('profiles').select().eq('id', id).maybeSingle();
+    return row == null ? null : Profile.fromMap(row);
+  }
+
+  static Future<void> addOutlet({
+    required String companyId,
+    required String nama,
+    String? alamat,
+  }) async {
     await _db.from('outlets').insert({
+      'company_id': companyId,
       'nama': nama,
       if (alamat != null && alamat.isNotEmpty) 'alamat': alamat,
     });
+  }
+
+  // ------------------------------------------------------------------
+  // Perusahaan, akun, dan undangan
+  // ------------------------------------------------------------------
+
+  /// RPC resolve_account(): status akun Google yang sedang login.
+  static Future<AccountStatus> resolveAccount() async {
+    dynamic res = await _db.rpc('resolve_account');
+    if (res is String) res = jsonDecode(res);
+    if (res is List && res.isNotEmpty) res = res.first;
+    if (res is! Map) {
+      throw Exception('Status akun tidak dikenali. Coba lagi.');
+    }
+    return AccountStatus(
+      status: (res['status'] as String?) ?? 'unregistered',
+      email: res['email'] as String?,
+    );
+  }
+
+  /// RPC register_company(): membuat perusahaan dan menjadikan pengguna admin.
+  static Future<String> registerCompany({
+    required String nama,
+    required String outlet,
+    required String paket,
+  }) async {
+    final res = await _db.rpc('register_company', params: {
+      'p_nama': nama,
+      'p_outlet': outlet,
+      'p_paket': paket,
+    });
+    return res.toString();
+  }
+
+  /// RPC change_plan(): ubah paket langganan (simulasi, tanpa pembayaran).
+  static Future<void> changePlan(String paket) async {
+    await _db.rpc('change_plan', params: {'p_paket': paket});
+  }
+
+  static Future<Company?> company(String id) async {
+    final row = await _db.from('companies').select().eq('id', id).maybeSingle();
+    return row == null ? null : Company.fromMap(row);
+  }
+
+  /// Perusahaan milik pengguna yang sedang login.
+  static Future<Company?> getMyCompany() async {
+    final me = await profile(uid);
+    final id = me?.companyId;
+    if (id == null) return null;
+    return company(id);
+  }
+
+  static Future<List<EmployeeInvite>> invites() async {
+    final rows = await _db
+        .from('employee_invites')
+        .select()
+        .order('created_at', ascending: false);
+    return rows.map(EmployeeInvite.fromMap).toList();
+  }
+
+  static Future<void> createInvite({
+    required String companyId,
+    required String email,
+    String? nama,
+    String? jabatan,
+    String? outletId,
+    String role = 'pegawai',
+  }) async {
+    await _db.from('employee_invites').insert({
+      'company_id': companyId,
+      'email': email.trim().toLowerCase(),
+      'nama': nama,
+      'jabatan': jabatan,
+      'outlet_id': outletId,
+      'role': role,
+      'diundang_oleh': uid,
+    });
+  }
+
+  static Future<void> deleteInvite(String id) async {
+    await _db.from('employee_invites').delete().eq('id', id);
+  }
+
+  /// Keluarkan pegawai dari perusahaan (trigger mengatur sisanya).
+  static Future<void> removeFromCompany(String pegawaiId) async {
+    await _db.from('profiles').update({'company_id': null}).eq('id', pegawaiId);
   }
 
   // ------------------------------------------------------------------
