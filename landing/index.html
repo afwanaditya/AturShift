@@ -274,7 +274,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 gsap.registerPlugin(ScrollTrigger);
 
 const C = { ink:0x1E1B4B, indigo:0x4338CA, coral:0xF97360, soft:0xDCE1FB, wall:0xF2F0EC, white:0xFBFAF8,
@@ -288,12 +287,9 @@ let renderer;
 try { renderer = new THREE.WebGLRenderer({ canvas, antialias:true }); }
 catch (e) { document.getElementById('nogl').style.display='grid'; throw e; }
 const PHONE = matchMedia("(max-width:820px)").matches;
-let dpr = Math.min(devicePixelRatio, PHONE ? 1.25 : 1.5);
-renderer.setPixelRatio(dpr);
+renderer.setPixelRatio(Math.min(devicePixelRatio, PHONE ? 1.5 : 2));
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = PHONE ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
-renderer.shadowMap.autoUpdate = false;   // bayangan statis: dihitung ulang hanya saat ada yang berubah
-renderer.shadowMap.needsUpdate = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = .95;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -322,7 +318,7 @@ const M = c => typeof c === 'number' ? mat(c) : c;
 function shade(m){ m.castShadow = m.receiveShadow = true; return m; }
 function rbox(w,h,d,c,x,y,z,parent=scene,r=.08){
   const rr = Math.min(r, Math.min(w,h,d)/2 - .001);
-  const m = shade(new THREE.Mesh(new RoundedBoxGeometry(w,h,d,3,rr), M(c)));
+  const m = shade(new THREE.Mesh(new RoundedBoxGeometry(w,h,d,4,rr), M(c)));
   m.position.set(x,y,z); parent.add(m); return m;
 }
 function cyl(rt,rb,h,c,x,y,z,parent=scene,seg=28){
@@ -349,8 +345,8 @@ function rug(w,d,c,x,z,parent){ const m=new THREE.Mesh(new THREE.ShapeGeometry(r
   m.rotation.x=-Math.PI/2; m.position.set(x,.012,z); m.receiveShadow=true; parent.add(m); return m; }
 
 /* ---------- people ---------- */
-const capG = {}; const cap = (r,l) => capG[r+'_'+l] ??= new THREE.CapsuleGeometry(r,l,5,14);
-const sph = {}; const sp = r => sph[r] ??= new THREE.SphereGeometry(r,20,14);
+const capG = {}; const cap = (r,l) => capG[r+'_'+l] ??= new THREE.CapsuleGeometry(r,l,8,20);
+const sph = {}; const sp = r => sph[r] ??= new THREE.SphereGeometry(r,28,20);
 function person(o, parent, x, z, rot=0){
   const { shirt=C.indigo, pants=C.pants, hair=C.hair, skin=C.skin, style='short', sit=false, phone=false, wave=false } = o;
   const g=new THREE.Group(); const up = sit ? -.22 : 0;
@@ -499,18 +495,15 @@ function ribbon(curve,width,y,c,segs=240){ const pos=[],idx=[];
   const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:c,roughness:.95,side:THREE.DoubleSide})); m.receiveShadow=true; scene.add(m); return m; }
 const road=new THREE.CatmullRomCurve3([[-90,22],[-40,21],[0,20.5],[22,18.5],[30,10],[31.5,-6],[34,-40],[40,-90]].map(([x,z])=>new THREE.Vector3(x,0,z)));
 ribbon(road,8.5,-.495,0xE9E6E0); ribbon(road,4.6,-.49,0x3B3A48);
-{ const parts=[], d=new THREE.Object3D();
-  for(let i=0;i<120;i++){ const t=i/120, p=road.getPointAt(t), tg=road.getTangentAt(t);
-    d.rotation.set(-Math.PI/2,0,-Math.atan2(tg.x,tg.z)+Math.PI); d.position.set(p.x,-.485,p.z); d.updateMatrix();
-    parts.push(new THREE.PlaneGeometry(.14,.9).applyMatrix4(d.matrix)); }
-  scene.add(new THREE.Mesh(mergeGeometries(parts),new THREE.MeshBasicMaterial({color:0xF1EFEA}))); }
+for(let i=0;i<120;i++){ const t=i/120, p=road.getPointAt(t), tg=road.getTangentAt(t);
+  const d=new THREE.Mesh(new THREE.PlaneGeometry(.14,.9),new THREE.MeshBasicMaterial({color:0xF1EFEA})); d.rotation.x=-Math.PI/2; d.rotation.z=-Math.atan2(tg.x,tg.z)+Math.PI;
+  d.position.set(p.x,-.485,p.z); scene.add(d); }
 function car(c){ const g=new THREE.Group();
   rbox(1.9,.55,4,c,0,.55,0,g,.25); rbox(1.6,.55,2.1,c,0,1.05,-.2,g,.28);
   rbox(1.62,.38,1.9,0x5D6278,0,1.08,-.2,g,.15);
   for(const [x,z] of [[-.85,1.25],[.85,1.25],[-.85,-1.3],[.85,-1.3]]){ const w=cyl(.33,.33,.28,C.dark,x,.33,z,g,20); w.rotation.z=Math.PI/2; }
   g.position.y=-.5; scene.add(g); return g; }
 const cars=[{g:car(0xFFFFFF),o:0,s:.012},{g:car(0xDCE1FB),o:.45,s:.009},{g:car(0xF97360),o:.75,s:.011}];
-cars.forEach(c=>{ c.g.userData.dyn=true; c.g.traverse(o=>{ if(o.isMesh) o.castShadow=false; }); });
 const lamp=(x,z)=>{ cyl(.06,.08,3.4,C.dark,x,1.2,z,scene,10); rbox(.7,.1,.22,C.dark,x+.25,2.9,z,scene,.04); };
 [[-26,16.4],[-8,16],[8,15.8],[24.5,13],[27,0],[27.6,-14]].forEach(([x,z])=>lamp(x,z));
 [[-24,-15],[-20,15.5],[-30,4],[-27,-6],[22,-17],[26,-24],[38,4],[40,-14],[-12,27],[14,27],[4,29],[-40,26],[46,22],[-34,-18]].forEach(([x,z],i)=>tree(scene,x,z,1+(i%3)*.18).position.y=-.5);
@@ -527,8 +520,7 @@ rbox(.3,.5,24.6,C.wall,19.05,.25,0,scene,.1);
 for(const x of [-14,14]) rbox(10,.5,.3,C.wall,x,.25,12.35,scene,.1);
 for(const x of [-6,6]){ rbox(.22,2.4,9.4,C.wall,x,1.2,-7.2,scene,.1); rbox(.22,.8,9.4,C.wall,x,.4,7.2,scene,.1); }
 for(const cx of [-12,0,12]) for(const z of [-2.4,2.4]) for(const s of [-1,1]) rbox(4,.6,.18,C.wall,cx+s*3.8,.3,z,scene,.09);
-const winMat=new THREE.MeshStandardMaterial({color:0xD9E1F5,roughness:.2,metalness:.1}), winGeo=new THREE.PlaneGeometry(2.6,1.3);
-for(let i=0;i<9;i++){ const w=new THREE.Mesh(winGeo, winMat);
+for(let i=0;i<9;i++){ const w=new THREE.Mesh(new THREE.PlaneGeometry(2.6,1.3), new THREE.MeshStandardMaterial({color:0xD9E1F5,roughness:.2,metalness:.1}));
   w.position.set(-16+i*4,1.75,-12.19); scene.add(w); }
 // path on floor
 const pathMat=new THREE.MeshBasicMaterial({color:C.coral,toneMapped:false});
@@ -573,7 +565,7 @@ let phoneCard;
   plant(g,4.6,2.6,1.2); plant(g,-4.7,-4.2,1);
   phoneCard=new THREE.Group(); rbox(1.45,2.85,.1,C.dark,0,0,-.06,phoneCard,.2);
   const scr=plane(texPhone,1.32,2.64); scr.position.z=.002; phoneCard.add(scr);
-  phoneCard.position.set(3.2,3.1,1.2); phoneCard.rotation.set(-.06,-.42,.05); g.add(phoneCard); bob(phoneCard,.12,.9); phoneCard.userData.dyn=true; phoneCard.traverse(o=>{ if(o.isMesh) o.castShadow=false; });
+  phoneCard.position.set(3.2,3.1,1.2); phoneCard.rotation.set(-.06,-.42,.05); g.add(phoneCard); bob(phoneCard,.12,.9);
 }
 /* 3 — Tukar shift */
 let cardA, cardB, posA, posB;
@@ -642,12 +634,12 @@ const bars=[];
   laptop(g,texSmall,-1.6,.83,-1.6,0);
   rbox(3.4,.14,1.2,C.white,-1.6,.07,2.6,g,.06);
   [.55,.72,.62,.88,.78,1,.68].forEach((v,i)=>{ const geo=new RoundedBoxGeometry(.34,1,.34,3,.06); geo.translate(0,.5,0);
-    const b=shade(new THREE.Mesh(geo,mat(i===5?C.coral:C.indigo))); b.position.set(-3+i*.47,.14,2.6); b.userData.h=v*1.8; b.userData.dyn=true; b.scale.y=b.userData.h; g.add(b); bars.push(b); });
+    const b=shade(new THREE.Mesh(geo,mat(i===5?C.coral:C.indigo))); b.position.set(-3+i*.47,.14,2.6); b.userData.h=v*1.8; b.scale.y=b.userData.h; g.add(b); bars.push(b); });
   plant(g,4.5,3.2,1); plant(g,-4.6,-3.8,1.1);
 }
 
 /* ---------- tower (exterior, lifts away) ---------- */
-const tower=new THREE.Group(); tower.userData.dyn=true; scene.add(tower);
+const tower=new THREE.Group(); scene.add(tower);
 const tMats=[];
 const tmat=(c,o={})=>{ const m=new THREE.MeshStandardMaterial({color:c,roughness:.6,metalness:0,envMapIntensity:.8,...o}); m.userData.base=o.opacity??1; if(o.opacity!==undefined) m.transparent=true; tMats.push(m); return m; };
 const TW=tmat(C.white), TG=tmat(0x2B2A3E,{roughness:.18,metalness:.35}), TGl=tmat(0xCFDAF0,{roughness:.1,metalness:.2,opacity:.45}), TI=tmat(C.indigo,{roughness:.5});
@@ -692,30 +684,7 @@ function applyTower(){
   tMats.forEach(m=>{ m.opacity=m.userData.base*tw.o; if(transp!==twTransp && m.userData.base===1){ m.transparent=transp; m.depthWrite=!transp; m.needsUpdate=true; } });
   twTransp=transp;
   const sh=tw.o>.5; if(sh!==twShadow){ towerMeshes.forEach(m=>m.castShadow=sh); twShadow=sh; }
-  renderer.shadowMap.needsUpdate = true;
 }
-
-/* ---------- gabungkan objek statis: ratusan draw call jadi beberapa saja ---------- */
-(function bakeStatic(){
-  scene.updateMatrixWorld(true);
-  const cached=new Set(Object.values(mats)), buckets=new Map(), kill=[];
-  const keep=['position','normal','uv'];
-  (function walk(o){
-    if(o.userData.dyn) return;
-    if(o.isMesh && !o.isInstancedMesh && cached.has(o.material)){
-      let g=o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
-      for(const k of Object.keys(g.attributes)) if(!keep.includes(k)) g.deleteAttribute(k);
-      if(!g.attributes.uv) g.setAttribute('uv',new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count*2),2));
-      g.clearGroups(); g.applyMatrix4(o.matrixWorld);
-      (buckets.get(o.material) ?? buckets.set(o.material,[]).get(o.material)).push(g); kill.push(o);
-    }
-    o.children.forEach(walk);
-  })(scene);
-  kill.forEach(o=>o.parent.remove(o));
-  buckets.forEach((list,m)=>{ const geo=mergeGeometries(list,false); if(!geo) return;
-    const mesh=new THREE.Mesh(geo,m); mesh.castShadow=mesh.receiveShadow=true; mesh.matrixAutoUpdate=false; scene.add(mesh); });
-  renderer.shadowMap.needsUpdate = true;
-})();
 
 /* ---------- camera path ---------- */
 const keys=[ { p:[54,38,66], t:[0,5.5,0] } ];
@@ -760,12 +729,12 @@ const enter={
     gsap.to(cardB.position,{y:posB.y-.5,duration:d/2,delay,yoyo:true,repeat:1,ease:'sine.inOut'}); },
   4(){ gsap.fromTo(approve.scale,{x:.6,y:.6},{x:1,y:1,duration:.7,delay:.35,ease:'back.out(2)'}); },
   5(){ gsap.fromTo(faceCard.scale,{x:.7,y:.7},{x:1,y:1,duration:.6,delay:.9,ease:'back.out(2)'}); },
-  6(){ bars.forEach((b,i)=>gsap.fromTo(b.scale,{y:.05},{y:b.userData.h,duration:.9,delay:.3+i*.07,ease:'power3.out',onUpdate:()=>{renderer.shadowMap.needsUpdate=true;}})); }
+  6(){ bars.forEach((b,i)=>gsap.fromTo(b.scale,{y:.05},{y:b.userData.h,duration:.9,delay:.3+i*.07,ease:'power3.out'})); }
 };
 
 /* ---------- loop ---------- */
 const mouse={x:0,y:0};
-addEventListener('pointermove',e=>{ if(e.pointerType!=='mouse') return; mouse.x=e.clientX/innerWidth-.5; mouse.y=e.clientY/innerHeight-.5; });
+addEventListener('pointermove',e=>{ mouse.x=e.clientX/innerWidth-.5; mouse.y=e.clientY/innerHeight-.5; });
 const target=new THREE.Vector3(); const sm={x:0,y:0};
 let dolly=1, lastW=0, lastH=0;
 function resize(){
@@ -784,15 +753,7 @@ function resize(){
 addEventListener('resize',resize); resize();
 ScrollTrigger.config({ ignoreMobileResize:true });
 const clock=new THREE.Clock(); const tmp=new THREE.Vector3();
-const fitur=document.getElementById('fitur');
-let ft=0, fn=0, lastT=performance.now(), coolDown=0;
 renderer.setAnimationLoop(()=>{
-  const now=performance.now(), dt=now-lastT; lastT=now;
-  if(fitur.getBoundingClientRect().top<=0) return;          // 3D sudah tertutup bagian bawah: jangan render
-  // turunkan resolusi otomatis kalau perangkat kewalahan
-  ft+=dt; fn++;
-  if(fn===45){ const avg=ft/fn; ft=fn=0;
-    if(coolDown>0) coolDown--; else if(avg>22 && dpr>.75){ dpr=Math.max(.75,dpr-.25); renderer.setPixelRatio(dpr); coolDown=2; } }
   const t=clock.getElapsedTime();
   sm.x+=(mouse.x-sm.x)*.05; sm.y+=(mouse.y-sm.y)*.05;
   camera.position.set(cam.tx+(cam.px-cam.tx)*dolly+sm.x*1.4, cam.ty+(cam.py-cam.ty)*dolly-sm.y*.7, cam.tz+(cam.pz-cam.tz)*dolly);
@@ -830,7 +791,7 @@ function navState(){
   else if(step>=1) mark(step>=4?3:0);
   else mark(-1);
 }
-let navQ=false; addEventListener('scroll',()=>{ if(navQ) return; navQ=true; requestAnimationFrame(()=>{ navQ=false; navState(); }); },{passive:true}); addEventListener('resize',navState); navState();
+addEventListener('scroll',navState,{passive:true}); addEventListener('resize',navState); navState();
 
 </script>
 </body>
